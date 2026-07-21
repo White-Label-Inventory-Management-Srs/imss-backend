@@ -1,0 +1,448 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ACTIVE_STATUS {
+  ACTIVE
+  INACTIVE
+}
+
+model User {
+  id       Int    @id @default(autoincrement())
+  name     String
+  email    String @unique
+  password String
+  status   ACTIVE_STATUS @default(ACTIVE)
+
+  userRoles       UserRole[]
+  purchaseOrders  PurchaseOrder[]
+  grns            GRN[]
+  purchaseReturns PurchaseReturn[]
+  salesReturns    SalesReturn[]
+  auditLogs       AuditLog[]
+
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now())
+}
+
+model Role {
+  id              Int              @id @default(autoincrement())
+  name            String
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+}
+
+model UserRole {
+  user_id Int
+  role_id Int
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [role_id], references: [id], onDelete: Cascade)
+
+  assigned_by Int?
+  assigned_at DateTime @default(now())
+
+  @@id([user_id, role_id])
+}
+
+model Permission {
+  id              Int              @id @default(autoincrement())
+  resource        String
+  action          String
+  scope           String
+  rolePermissions RolePermission[]
+}
+
+model RolePermission {
+  role_id       Int
+  permission_id Int
+
+  role       Role       @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+
+  @@id([role_id, permission_id])
+}
+
+model AuditLog {
+  id          Int      @id @default(autoincrement())
+  user_id     Int
+  action      String
+  entity_type String
+  entity_id   Int
+  details     String?
+  created_at  DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id])
+}
+
+model Vendor {
+  id              Int              @id @default(autoincrement())
+  name            String
+  company_name    String
+  industry        String?
+  address         String?
+  opening_balance Decimal
+  status          ACTIVE_STATUS           @default(ACTIVE)
+  created_at      DateTime         @default(now())
+  updated_at      DateTime         @default(now())
+  contacts        Contact[]
+  purchaseReturns PurchaseReturn[]
+  partyLedgers    PartyLedger[]
+}
+
+model Customer {
+  id              Int             @id @default(autoincrement())
+  name            String
+  company_name    String
+  address         String?
+  opening_balance Decimal
+  status          ACTIVE_STATUS          @default(ACTIVE)
+  created_at      DateTime        @default(now())
+  updated_at      DateTime        @default(now())
+
+  contacts        Contact[]
+  sellingRecords  SellingRecord[]
+  salesInvoices   SalesInvoice[]
+  salesReturns    SalesReturn[]
+  partyLedgers    PartyLedger[]
+}
+
+model WareHouse {
+  id           Int           @id @default(autoincrement())
+  name         String
+  address      String
+  created_at   DateTime      @default(now())
+  updated_at   DateTime      @default(now())
+
+  grns         GRN[]
+  stockLedgers StockLedger[]
+}
+
+model Category {
+  id          Int       @id @default(autoincrement())
+  name        String
+  description String?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @default(now())
+
+  products    Product[]
+}
+
+model Product {
+  id          Int    @id @default(autoincrement())
+  name        String
+  sku         String @unique
+  category_id Int
+
+  category Category @relation(fields: [category_id], references: [id])
+
+  unit                   String
+  min_stock_level        Decimal
+  max_stock_level        Decimal
+  reorder_level          Decimal
+  default_purchase_price Decimal
+  default_selling_price  Decimal
+  created_at             DateTime             @default(now())
+  updated_at             DateTime             @default(now())
+
+  purchaseOrderItems     PurchaseOrderItem[]
+  grnitems               GRNItem[]
+  purchaseReturnItems    PurchaseReturnItem[]
+  sellingRecordItems     SellingRecordItem[]
+  salesInvoiceItems      SalesInvoiceItem[]
+  salesReturnItems       SalesReturnItem[]
+  stockLedgers           StockLedger[]
+}
+
+model Contact {
+  id           Int     @id @default(autoincrement())
+  name         String
+  designation  String?
+  email        String? @unique
+  phone_number String?
+  vendor_id    Int?
+  customer_id  Int?
+
+  vendor   Vendor?   @relation(fields: [vendor_id], references: [id])
+  customer Customer? @relation(fields: [customer_id], references: [id])
+
+  created_at DateTime @default(now())
+}
+
+enum PO_STATUS {
+  DRAFT
+  SUBMITTED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CLOSED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id Int @id @default(autoincrement())
+
+  po_number     String       @unique
+  vendor_id     Int
+  order_date    DateTime
+  expected_date DateTime?
+  status        PO_STATUS    @default(DRAFT)
+  total_amount  Decimal
+  notes         String?
+
+  created_by Int
+
+  po_creator User @relation(fields: [created_by], references: [id])
+
+  created_at         DateTime            @default(now())
+  updated_at         DateTime            @default(now())
+
+  purchaseOrderItems PurchaseOrderItem[]
+  grns               GRN[]
+}
+
+model PurchaseOrderItem {
+  id                Int     @id @default(autoincrement())
+  purchase_order_id Int
+  product_id        Int
+  quantity_ordered  Decimal
+  unit_price        Decimal
+  subtotal          Decimal
+
+  purchase_order PurchaseOrder @relation(fields: [purchase_order_id], references: [id])
+  product        Product       @relation(fields: [product_id], references: [id])
+
+  grnitems       GRNItem[]
+}
+
+enum GRN_STATUS {
+  FULL
+  PARTIAL
+}
+
+model GRN {
+  id                Int      @id @default(autoincrement())
+  grn_number        String      @unique
+  purchase_order_id Int
+  warehouse_id      Int
+  received_date     DateTime
+  status            GRN_STATUS   @default(PARTIAL)
+  created_by        Int
+
+  warehouse      WareHouse     @relation(fields: [warehouse_id], references: [id])
+  grn_creator    User          @relation(fields: [created_by], references: [id])
+  purchase_order PurchaseOrder @relation(fields: [purchase_order_id], references: [id])
+
+  created_at      DateTime         @default(now())
+  grnitems        GRNItem[]
+  purchaseReturns PurchaseReturn[]
+}
+
+model GRNItem {
+  id                     Int     @id @default(autoincrement())
+  grn_id                 Int
+  purchase_order_item_id Int
+  product_id             Int
+  quantity_received      Decimal
+  unit_price             Decimal
+
+  product             Product              @relation(fields: [product_id], references: [id])
+  grn                 GRN                  @relation(fields: [grn_id], references: [id])
+  purchase_order_item PurchaseOrderItem    @relation(fields: [purchase_order_item_id], references: [id])
+
+  purchaseReturnItems PurchaseReturnItem[]
+}
+
+enum PURCHASE_RETURN_STATUS {
+  PENDING
+  SENT_TO_VENDOR
+  ACKNOWLEDGED
+}
+
+model PurchaseReturn {
+  id                Int      @id @default(autoincrement())
+  return_number     String      @unique
+  debit_note_number Int      @unique
+  grn_id            Int
+  vendor_id         Int
+  return_date       DateTime
+  reason            String?
+  total_amount      Decimal
+  status            PURCHASE_RETURN_STATUS   @default(PENDING)
+
+  created_by Int
+
+  grn                     GRN    @relation(fields: [grn_id], references: [id])
+  vendor                  Vendor @relation(fields: [vendor_id], references: [id])
+  purchase_return_creator User   @relation(fields: [created_by], references: [id])
+
+  created_at          DateTime             @default(now())
+
+  purchaseReturnItems PurchaseReturnItem[]
+}
+
+model PurchaseReturnItem {
+  id                 Int     @id @default(autoincrement())
+  purchase_return_id Int
+  grn_item_id        Int
+  product_id         Int
+  quantity_returned  Decimal
+  unit_price         Decimal
+  subtotal           Decimal
+
+  purchase_return PurchaseReturn @relation(fields: [purchase_return_id], references: [id])
+  grn_item        GRNItem        @relation(fields: [grn_item_id], references: [id])
+  product         Product        @relation(fields: [product_id], references: [id])
+}
+
+enum SELLING_RECORD_STATUS {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+}
+
+model SellingRecord {
+  id            Int      @id @default(autoincrement())
+  record_number String      @unique
+  customer_id   Int
+  sale_date     DateTime
+  sale_time     DateTime
+  status        SELLING_RECORD_STATUS   @default(DRAFT)
+  total_amount  Decimal
+
+  created_by Int
+
+  customer Customer @relation(fields: [customer_id], references: [id])
+
+  created_at         DateTime            @default(now())
+
+  sellingRecordItems SellingRecordItem[]
+  salesInvoices      SalesInvoice[]
+}
+
+model SellingRecordItem {
+  id                Int     @id @default(autoincrement())
+  selling_record_id Int
+  product_id        Int
+  quantity          Decimal
+  unit_price        Decimal
+  discount          Decimal
+  subtotal          Decimal
+
+  selling_record SellingRecord @relation(fields: [selling_record_id], references: [id])
+  product        Product       @relation(fields: [product_id], references: [id])
+}
+
+enum PAYMENT_STATUS {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+}
+
+model SalesInvoice {
+  id                Int            @id @default(autoincrement())
+  invoice_number    Int            @unique
+  selling_record_id Int
+  customer_id       Int
+  invoice_date      DateTime
+  due_date          DateTime
+  subtotal          Decimal
+  tax_amount        Decimal
+  total_amount      Decimal
+  payment_status    PAYMENT_STATUS @default(UNPAID)
+
+  selling_record SellingRecord @relation(fields: [selling_record_id], references: [id])
+  customer       Customer      @relation(fields: [customer_id], references: [id])
+
+  created_at DateTime @default(now())
+
+  salesInvoiceItems SalesInvoiceItem[]
+  salesReturns      SalesReturn[]
+}
+
+model SalesInvoiceItem {
+  id               Int     @id @default(autoincrement())
+  sales_invoice_id Int
+  product_id       Int
+  quantity         Decimal
+  unit_price       Decimal
+  subtotal         Decimal
+
+  sales_invoice SalesInvoice @relation(fields: [sales_invoice_id], references: [id])
+  product       Product      @relation(fields: [product_id], references: [id])
+
+  salesReturnItems SalesReturnItem[]
+}
+
+model SalesReturn {
+  id                 Int      @id @default(autoincrement())
+  return_number      Int      @unique
+  credit_note_number Int      @unique
+  sales_invoice_id   Int
+  customer_id        Int
+  return_date        DateTime
+  reason             String
+  is_resellable      Boolean  @default(true)
+  total_amount       Decimal
+  created_by         Int
+
+  sales_return_creator User         @relation(fields: [created_by], references: [id])
+  sales_invoice        SalesInvoice @relation(fields: [sales_invoice_id], references: [id])
+  customer             Customer     @relation(fields: [customer_id], references: [id])
+
+  created_at       DateTime          @default(now())
+  
+  salesReturnItems SalesReturnItem[]
+}
+
+model SalesReturnItem {
+  id                    Int     @id @default(autoincrement())
+  sales_return_id       Int
+  sales_invoice_item_id Int
+  product_id            Int
+  quantity_returned     Decimal
+  unit_price            Decimal
+  subtotal              Decimal
+
+  sales_return       SalesReturn      @relation(fields: [sales_return_id], references: [id])
+  sales_invoice_item SalesInvoiceItem @relation(fields: [sales_invoice_item_id], references: [id])
+  product            Product          @relation(fields: [product_id], references: [id])
+}
+
+model StockLedger {
+  id             Int      @id @default(autoincrement())
+  product_id     Int
+  warehouse_id   Int
+  movement_type  String
+  quantity       Decimal
+  reference_type String
+  reference_id   Int
+  movement_date  DateTime
+
+  warehouse WareHouse @relation(fields: [warehouse_id], references: [id])
+  product   Product   @relation(fields: [product_id], references: [id])
+}
+
+model PartyLedger {
+  id              Int      @id @default(autoincrement())
+  vendor_id       Int?
+  customer_id     Int?
+  debit           Decimal  @default(0)
+  credit          Decimal  @default(0)
+  running_balance Decimal
+  reference_type  String
+  reference_id    Int
+  entry_date      DateTime @default(now())
+
+  vendor   Vendor?   @relation(fields: [vendor_id], references: [id])
+  customer Customer? @relation(fields: [customer_id], references: [id])
+}

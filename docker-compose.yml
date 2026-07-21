@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:17
+    container_name: imss-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: imssuser
+      POSTGRES_PASSWORD: imss2026
+      POSTGRES_DB: imssdb
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:
